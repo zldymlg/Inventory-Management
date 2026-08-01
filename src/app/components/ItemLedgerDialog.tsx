@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Download, History, Package, QrCode } from "lucide-react";
+import { Download, History, Package } from "lucide-react";
 import { toast } from "sonner";
 import { exportToPDF } from "./ExportToPDF";
+import { QRCode } from "./QRCode";
 import { StatusBadge } from "./StatusBadge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -10,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import type { InventoryItem } from "./data";
 import type { LedgerRow } from "../lib/api";
 import { fetchItemLedgerRows } from "../lib/api";
+import { buildItemQrScanUrl } from "../lib/api";
 
 interface ItemLedgerDialogProps {
   token: string;
@@ -90,6 +92,31 @@ export function ItemLedgerDialog({ token, item, open, onOpenChange }: ItemLedger
             </div>
 
             <TabsContent value="overview" className="space-y-4">
+              <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+                <div className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-white">
+                  {item.photoUrl || item.photoDataUrl ? (
+                    <img
+                      src={item.photoUrl || item.photoDataUrl}
+                      alt={item.name}
+                      className="h-56 w-full object-cover"
+                    />
+                  ) : (
+                    <div className="grid h-56 place-items-center bg-[var(--accent)] text-[13px] text-[var(--muted-foreground)]">
+                      No image attached
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-[8px] border border-[var(--border)] bg-white p-4">
+                  <div className="rounded-[8px] border border-[var(--border)] bg-[var(--accent)]/60 p-3">
+                    <div className="rounded-[8px] border border-white/70 bg-white p-3">
+                      <QRCode value={buildItemQrScanUrl(item.code)} size={180} />
+                    </div>
+                    <div className="mt-3 text-center font-mono text-[13px] text-[#111111]">
+                      {item.code}
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Info label="Item" value={item.name} />
                 <Info label="Code" value={item.code} mono />

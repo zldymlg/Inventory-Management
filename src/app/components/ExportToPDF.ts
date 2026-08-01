@@ -35,7 +35,9 @@ export async function exportToPDF<T>({
     rows.some((row) => cleanText(column.value(row)) !== ""),
   );
   const displayColumns = visibleColumns.length > 0 ? visibleColumns : columns.slice(0, 1);
-  const colWidth = usableW / displayColumns.length;
+  const preferredWeights = displayColumns.map((column) => column.width || 1);
+  const totalWeight = preferredWeights.reduce((sum, weight) => sum + weight, 0) || 1;
+  const colWidths = preferredWeights.map((weight) => (usableW * weight) / totalWeight);
 
   const drawHeader = (topY: number) => {
     doc.setFillColor(245, 247, 250);
@@ -45,10 +47,10 @@ export async function exportToPDF<T>({
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     displayColumns.forEach((column, index) => {
-      const x = margin + index * colWidth;
+      const x = margin + colWidths.slice(0, index).reduce((sum, width) => sum + width, 0);
       doc.text(column.header, x + 2, topY + 5.2);
       doc.setDrawColor(223, 227, 232);
-      doc.line(x + colWidth, topY, x + colWidth, topY + 8);
+      doc.line(x + colWidths[index], topY, x + colWidths[index], topY + 8);
     });
   };
 
@@ -99,18 +101,24 @@ export async function exportToPDF<T>({
   }
 
   for (const row of rows) {
+    const wrappedCells = displayColumns.map((column, index) => {
+      const text = cleanText(column.value(row)) || "—";
+      return doc.splitTextToSize(text, colWidths[index] - 4);
+    });
+    const rowContentHeight = Math.max(...wrappedCells.map((cell) => cell.length), 1) * 3.6 + 3;
+    const rowHeight = Math.max(8, rowContentHeight);
+
     if (y > pageH - margin - rowHeight) {
       startNewPage();
     }
 
     const rowY = y;
     displayColumns.forEach((column, index) => {
-      const x = margin + index * colWidth;
-      const text = cleanText(column.value(row)) || "—";
-      const wrapped = doc.splitTextToSize(text, colWidth - 4);
+      const x = margin + colWidths.slice(0, index).reduce((sum, width) => sum + width, 0);
+      const wrapped = wrappedCells[index];
       doc.setDrawColor(231, 233, 238);
-      doc.rect(x, rowY, colWidth, rowHeight, "S");
-      doc.text(wrapped, x + 2, rowY + 2.8);
+      doc.rect(x, rowY, colWidths[index], rowHeight, "S");
+      doc.text(wrapped, x + 2, rowY + 4);
     });
     y += rowHeight;
   }

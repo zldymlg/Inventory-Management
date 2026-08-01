@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { PageHeader } from "./PageHeader";
 import { StatusBadge } from "./StatusBadge";
 import { QRCode } from "./QRCode";
-import { exportQrPdf } from "./qrPdf";
+import { downloadItemSheetExport, downloadItemSheetPdf } from "../lib/itemSheet";
 import { exportToPDF } from "./ExportToPDF";
 import { InventoryGridSkeleton } from "./PageSkeletons";
 import { Button } from "./ui/button";
@@ -57,9 +57,11 @@ export function InventoryGrid({ token, items, loading = false }: InventoryGridPr
   const downloadQrPdf = async () => {
     if (selectedApproved.length === 0) return;
     try {
-      await exportQrPdf(selectedApproved, `parish-qr-codes-${new Date().toISOString().slice(0, 10)}.pdf`);
+      await downloadItemSheetExport(selectedApproved);
       toast.success(
-        `Exported ${selectedApproved.length} QR code${selectedApproved.length === 1 ? "" : "s"} to PDF.`,
+        selectedApproved.length === 1
+          ? "Downloaded the item PDF."
+          : `Downloaded ${selectedApproved.length} item PDFs in a ZIP file.`,
       );
     } catch {
       toast.error("Could not generate the PDF. Please try again.");
@@ -103,11 +105,11 @@ export function InventoryGrid({ token, items, loading = false }: InventoryGridPr
         subtitle: "Approved inventory items",
         filters: ["Status: Approved"],
         columns: [
-          { header: "Item", value: (row) => row.name },
-          { header: "Code", value: (row) => row.code },
-          { header: "Category", value: (row) => row.category },
-          { header: "Location", value: (row) => row.location },
-          { header: "Qty", value: (row) => String(row.quantity) },
+          { header: "Item", value: (row) => row.name, width: 3 },
+          { header: "Code", value: (row) => row.code, width: 2 },
+          { header: "Category", value: (row) => row.category, width: 2 },
+          { header: "Location", value: (row) => row.location, width: 2 },
+          { header: "Qty", value: (row) => String(row.quantity), width: 1 },
         ],
         rows: approved,
       });
@@ -178,7 +180,7 @@ export function InventoryGrid({ token, items, loading = false }: InventoryGridPr
                 className="h-8 gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222] disabled:bg-[var(--muted)] disabled:text-[var(--text-muted)]"
               >
                 <Download size={16} strokeWidth={1.75} />
-                QR PDF{selectedApproved.length > 0 ? ` (${selectedApproved.length})` : ""}
+                {selectedApproved.length === 1 ? "Item PDF" : `Item ZIP (${selectedApproved.length})`}
               </Button>
               <Button
                 onClick={downloadQrExcel}
@@ -272,7 +274,21 @@ export function InventoryGrid({ token, items, loading = false }: InventoryGridPr
           </DialogHeader>
           {active && (
             <div className="px-5 pb-5">
-              <div className="mt-4 rounded-[10px] border border-[var(--border)] bg-[var(--accent)]/60 p-3">
+              <div className="mt-4 overflow-hidden rounded-[12px] border border-[var(--border)] bg-white shadow-sm">
+                {active.photoUrl || active.photoDataUrl ? (
+                  <img
+                    src={active.photoUrl || active.photoDataUrl}
+                    alt={active.name}
+                    className="h-48 w-full object-cover"
+                  />
+                ) : (
+                  <div className="grid h-48 place-items-center bg-[var(--accent)] text-[12px] text-[var(--muted-foreground)]">
+                    No image attached
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-4 rounded-[12px] border border-[var(--border)] bg-[var(--accent)]/60 p-3">
                 <div className="rounded-[8px] border border-white/70 bg-white p-3">
                   <QRCode value={buildItemQrScanUrl(active.code)} size={180} />
                 </div>
@@ -316,11 +332,11 @@ export function InventoryGrid({ token, items, loading = false }: InventoryGridPr
 
               <div className="mt-4 flex w-full gap-3">
                 <Button
-                  onClick={() => window.print()}
+                  onClick={() => downloadItemSheetPdf(active)}
                   className="h-10 flex-1 gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222]"
                 >
                   <Printer size={16} strokeWidth={1.75} />
-                  Print
+                  Download PDF
                 </Button>
                 <Button
                   variant="outline"
