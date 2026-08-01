@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Church, Download } from "lucide-react";
+import { Download, Smartphone } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import type { Role } from "./data";
 import { PasswordInput } from "./PasswordInput";
 import { signInWithSupabase } from "../lib/supabaseAuth";
+import { BrandMark } from "./BrandMark";
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -89,9 +90,7 @@ export function Login({ onLogin }: LoginProps) {
     <div className="min-h-screen w-full flex items-center justify-center bg-white px-4">
       <div className="w-[380px] rounded-[6px] border border-[var(--border)] bg-white p-8">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-[6px] bg-black">
-            <Church size={22} strokeWidth={1.75} className="text-white" />
-          </div>
+          <BrandMark size={56} className="h-14 w-14 border border-[var(--border)] bg-white p-1 shadow-sm" />
           <h1 className="mt-5 text-[20px] font-semibold text-[#111111]">
             Parish Inventory
           </h1>
@@ -148,16 +147,16 @@ export function Login({ onLogin }: LoginProps) {
 
           {isInstalled ? (
             <div className="mt-3 inline-flex items-center gap-2 rounded-[6px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-700">
-              <Download size={14} />
+              <BrandMark size={18} className="h-[18px] w-[18px] border border-emerald-200 bg-white p-[1px]" />
               Installed on this device
             </div>
           ) : installPrompt ? (
             <Button
               type="button"
               onClick={() => void handleInstall()}
-              className="mt-3 h-10 w-full rounded-[6px] bg-[#111111] text-white hover:bg-[#222222]"
+              className="mt-3 h-10 w-full gap-2 rounded-[6px] bg-[#111111] text-white hover:bg-[#222222]"
             >
-              <Download size={16} />
+              <BrandMark size={18} className="h-[18px] w-[18px] border border-white/20 bg-white p-[1px]" />
               Download app
             </Button>
           ) : (
@@ -167,7 +166,8 @@ export function Login({ onLogin }: LoginProps) {
           )}
 
           {!installPrompt && !isInstalled ? (
-            <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
+            <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+              <Smartphone size={12} />
               Supported browsers will show the native install prompt after the page loads.
             </p>
           ) : null}

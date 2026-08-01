@@ -13,6 +13,7 @@ import { UsersRoles } from "./components/UsersRoles";
 import { RejectionTicketsPage } from "./components/RejectionTicketsPage";
 import { AnnouncementsPage } from "./components/AnnouncementsPage";
 import { NotificationBell } from "./components/NotificationBell";
+import { BrandMark } from "./components/BrandMark";
 import { ROLE_LABELS, type InventoryItem, type ItemStatus, type ParishUser, type Role } from "./components/data";
 import {
   AppSession,
@@ -277,9 +278,7 @@ export default function App() {
               <Menu size={20} strokeWidth={1.75} />
             </button>
             <div className="flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-black">
-                <Boxes size={14} strokeWidth={1.75} className="text-white" />
-              </div>
+              <BrandMark size={24} className="h-6 w-6 rounded-[6px] border border-[var(--border)] bg-white p-[1px] shadow-sm" />
               <span className="text-[14px] font-semibold">Parish Inventory</span>
             </div>
           </div>
@@ -287,9 +286,9 @@ export default function App() {
             {installPrompt && !isStandalone && (
               <button
                 onClick={() => void installApp()}
-                className="flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-white px-3 text-[13px] text-[#111111] hover:bg-[var(--accent)]"
+                className="flex h-8 items-center gap-2 rounded-[6px] border border-[var(--border-strong)] bg-white px-3 text-[13px] text-[#111111] hover:bg-[var(--accent)]"
               >
-                <Download size={16} strokeWidth={1.75} />
+                <BrandMark size={16} className="h-4 w-4 rounded-[4px] border border-[var(--border)] bg-white p-[1px]" />
                 Install app
               </button>
             )}

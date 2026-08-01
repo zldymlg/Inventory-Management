@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { ROLE_LABELS, type Role } from "./data";
+import { BrandMark } from "./BrandMark";
 
 export type PageKey =
   | "dashboard"
@@ -84,9 +85,7 @@ export function Sidebar({
     >
       {/* Brand + collapse toggle */}
       <div className="flex h-14 items-center gap-2 border-b border-[var(--border)] px-3">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-black">
-          <Boxes size={16} strokeWidth={1.75} className="text-white" />
-        </div>
+        <BrandMark size={28} className="h-7 w-7 shrink-0 rounded-[6px] border border-[var(--border)] bg-white p-[2px]" />
         {!collapsed && (
           <span className="flex-1 truncate text-[14px] font-semibold text-[#111111]">
             Parish Inventory
