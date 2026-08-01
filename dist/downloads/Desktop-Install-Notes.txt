@@ -1,0 +1,1 @@
+HJMP Inventory Desktop Package\r\nReplace this archive with the official desktop installer (zip).

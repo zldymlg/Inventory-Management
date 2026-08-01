@@ -1,10 +1,16 @@
 packages:
   - '.'
+onlyBuiltDependencies:
+  - '@tailwindcss/oxide'
+  - core-js
+  - esbuild
 supportedArchitectures:
   os:
     - linux
+    - win32
   cpu:
     - x64
     - arm64
   libc:
     - glibc
+    - msvcrt

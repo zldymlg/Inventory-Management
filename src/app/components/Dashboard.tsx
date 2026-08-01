@@ -1,6 +1,7 @@
 import { Package, Clock, CheckCircle2, XCircle, ArrowRight } from "lucide-react";
 import { PageHeader } from "./PageHeader";
 import { StatusBadge } from "./StatusBadge";
+import { DashboardSkeleton } from "./PageSkeletons";
 import { ROLE_LABELS, type InventoryItem, type Role } from "./data";
 import type { PageKey } from "./Sidebar";
 
@@ -8,10 +9,15 @@ interface DashboardProps {
   role: Role;
   userName: string;
   items: InventoryItem[];
+  loading?: boolean;
   onNavigate: (page: PageKey) => void;
 }
 
-export function Dashboard({ role, userName, items, onNavigate }: DashboardProps) {
+export function Dashboard({ role, userName, items, loading = false, onNavigate }: DashboardProps) {
+  if (loading && items.length === 0) {
+    return <DashboardSkeleton />;
+  }
+
   const total = items.reduce((sum, i) => sum + i.quantity, 0);
   const pending = items.filter((i) => i.status === "pending").length;
   const approved = items.filter((i) => i.status === "approved").length;

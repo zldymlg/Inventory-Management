@@ -5,6 +5,8 @@ import {
   Boxes,
   BarChart3,
   Users,
+  Ticket,
+  Megaphone,
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
@@ -17,6 +19,8 @@ export type PageKey =
   | "entry"
   | "approvals"
   | "inventory"
+  | "tickets"
+  | "announcements"
   | "analytics"
   | "users";
 
@@ -32,6 +36,8 @@ const NAV: NavItem[] = [
   { key: "entry", label: "New Entry", Icon: FilePlus2, roles: ["admin", "approver", "user"] },
   { key: "approvals", label: "Approval Queue", Icon: ClipboardCheck, roles: ["admin", "approver"] },
   { key: "inventory", label: "Inventory & QR", Icon: Boxes, roles: ["admin", "approver"] },
+  { key: "tickets", label: "Rejection Tickets", Icon: Ticket, roles: ["admin", "approver", "user"] },
+  { key: "announcements", label: "Announcements", Icon: Megaphone, roles: ["admin", "approver", "user"] },
   { key: "analytics", label: "Overview", Icon: BarChart3, roles: ["admin"] },
   { key: "users", label: "Users & Roles", Icon: Users, roles: ["admin"] },
 ];

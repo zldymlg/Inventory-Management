@@ -1,23 +1,88 @@
-import { useState } from "react";
-import { Church } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Church, Download } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { ROLE_LABELS, type Role } from "./data";
+import type { Role } from "./data";
+import { PasswordInput } from "./PasswordInput";
+import { signInWithSupabase } from "../lib/supabaseAuth";
 
-interface LoginProps {
-  onLogin: (role: Role) => void;
+interface BeforeInstallPromptEvent extends Event {
+  readonly platforms: string[];
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-const DEMO_ROLES: Role[] = ["admin", "approver", "user"];
+interface LoginProps {
+  onLogin: (user: { userId: number; role: Role; fullName: string; email: string; accessToken: string }) => void;
+}
 
 export function Login({ onLogin }: LoginProps) {
-  const [email, setEmail] = useState("d.cruz@parish.org");
-  const [password, setPassword] = useState("parish");
-  const [role, setRole] = useState<Role>("admin");
+  const [username, setUsername] = useState("SOCCOM");
+  const [password, setPassword] = useState("SOCCOM123");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    const standaloneMedia = window.matchMedia("(display-mode: standalone)");
+    const updateInstalledState = () => {
+      setIsInstalled(Boolean(standaloneMedia.matches || (window.navigator as Navigator & { standalone?: boolean }).standalone));
+    };
+
+    updateInstalledState();
+
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    standaloneMedia.addEventListener("change", updateInstalledState);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+      standaloneMedia.removeEventListener("change", updateInstalledState);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+      setIsInstalled(true);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onLogin(role);
+    setLoading(true);
+    try {
+      const user = await signInWithSupabase(username.trim(), password);
+      setError(null);
+      onLogin({
+        userId: user.userId,
+        role: user.role as Role,
+        fullName: user.fullName,
+        email: user.email,
+        accessToken: user.accessToken,
+      });
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : "Unable to sign in.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -31,67 +96,82 @@ export function Login({ onLogin }: LoginProps) {
             Parish Inventory
           </h1>
           <p className="mt-1 text-[13px] text-[var(--muted-foreground)]">
-            Diocesan Catalog & Ledger
+            Secure local login
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div className="space-y-1.5">
-            <label className="eyebrow" htmlFor="email">Email</label>
+            <label className="eyebrow" htmlFor="username">Username</label>
             <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               className="h-10 rounded-[6px] border-[var(--border)] focus-visible:border-black focus-visible:ring-0"
+              placeholder="SOCCOM"
               required
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="eyebrow" htmlFor="password">Password</label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-10 rounded-[6px] border-[var(--border)] focus-visible:border-black focus-visible:ring-0"
-              required
-            />
-          </div>
+          <PasswordInput
+            id="password"
+            label="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="SOCCOM123"
+            required
+          />
 
-          <div className="space-y-1.5">
-            <label className="eyebrow">Sign in as (demo)</label>
-            <div className="grid grid-cols-3 gap-2">
-              {DEMO_ROLES.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRole(r)}
-                  className={[
-                    "rounded-[6px] border px-2 py-2 text-[12px] transition-colors",
-                    role === r
-                      ? "border-black bg-black text-white"
-                      : "border-[var(--border)] bg-white text-[#111111] hover:border-[var(--border-strong)]",
-                  ].join(" ")}
-                >
-                  {ROLE_LABELS[r]}
-                </button>
-              ))}
+          {error ? (
+            <div className="rounded-[6px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
+              {error}
             </div>
-          </div>
+          ) : null}
 
           <Button
             type="submit"
-            className="h-10 w-full rounded-[6px] bg-black text-white hover:bg-[#222222]"
+            disabled={loading}
+            className="h-10 w-full rounded-[6px] bg-black text-white hover:bg-[#222222] disabled:opacity-60"
           >
-            Sign in
+            {loading ? "Signing in..." : "Sign in"}
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-[12px] text-[var(--muted-foreground)]">
-          Accounts are created by the parish administrator.
-        </p>
+        <div className="mt-6 rounded-[6px] border border-dashed border-[var(--border)] bg-[#fafafa] p-4 text-center">
+          <p className="text-[12px] uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+            Download app
+          </p>
+          <p className="mt-1 text-[13px] text-[var(--muted-foreground)]">
+            Install HJMP Inventory for a faster, app-like experience on mobile and desktop.
+          </p>
+
+          {isInstalled ? (
+            <div className="mt-3 inline-flex items-center gap-2 rounded-[6px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-700">
+              <Download size={14} />
+              Installed on this device
+            </div>
+          ) : installPrompt ? (
+            <Button
+              type="button"
+              onClick={() => void handleInstall()}
+              className="mt-3 h-10 w-full rounded-[6px] bg-[#111111] text-white hover:bg-[#222222]"
+            >
+              <Download size={16} />
+              Download app
+            </Button>
+          ) : (
+            <div className="mt-3 rounded-[6px] border border-[var(--border)] bg-white px-3 py-2 text-[12px] text-[var(--muted-foreground)]">
+              If your browser does not show an install prompt, use the browser menu to add this site to your home screen or desktop.
+            </div>
+          )}
+
+          {!installPrompt && !isInstalled ? (
+            <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
+              Supported browsers will show the native install prompt after the page loads.
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   );

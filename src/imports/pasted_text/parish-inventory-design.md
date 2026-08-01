@@ -1,4 +1,4 @@
-# Figma Design Brief — DCL Parish Inventory System
+    # Figma Design Brief — DCL Parish Inventory System
 Minimalist, black & white, icon-driven UI (no emoji, no color-coded decoration).
 
 ---

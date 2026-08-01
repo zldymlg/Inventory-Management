@@ -1,18 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, X, ImageIcon, Inbox } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "./PageHeader";
 import { StatusBadge } from "./StatusBadge";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
+import { ApprovalQueueSkeleton } from "./PageSkeletons";
 import type { InventoryItem, ItemStatus } from "./data";
 
 interface ApprovalQueueProps {
   items: InventoryItem[];
-  onDecision: (id: string, status: ItemStatus, notes: string) => void;
+  loading?: boolean;
+  onDecision: (id: string, status: ItemStatus, notes: string) => Promise<void> | void;
 }
 
-export function ApprovalQueue({ items, onDecision }: ApprovalQueueProps) {
+export function ApprovalQueue({ items, loading = false, onDecision }: ApprovalQueueProps) {
   const queue = useMemo(
     () => items.filter((i) => i.status === "pending"),
     [items],
@@ -21,21 +23,43 @@ export function ApprovalQueue({ items, onDecision }: ApprovalQueueProps) {
     queue[0]?.id ?? null,
   );
   const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!selectedId && queue[0]) {
+      setSelectedId(queue[0].id);
+    }
+    if (selectedId && !queue.some((item) => item.id === selectedId)) {
+      setSelectedId(queue[0]?.id ?? null);
+    }
+  }, [queue, selectedId]);
+
+  if (loading && queue.length === 0) {
+    return <ApprovalQueueSkeleton />;
+  }
 
   const selected =
     queue.find((i) => i.id === selectedId) ?? queue[0] ?? null;
 
-  const decide = (status: ItemStatus) => {
+  const decide = async (status: ItemStatus) => {
     if (!selected) return;
-    onDecision(selected.id, status, notes);
-    toast.success(
-      status === "approved"
-        ? `${selected.name} approved.`
-        : `${selected.name} rejected.`,
-    );
-    setNotes("");
-    const next = queue.find((i) => i.id !== selected.id);
-    setSelectedId(next?.id ?? null);
+    if (saving) return;
+    try {
+      setSaving(true);
+      await onDecision(selected.id, status, notes.trim() || "Rejected during review.");
+      toast.success(
+        status === "approved"
+          ? `${selected.name} approved.`
+          : `${selected.name} rejected.`,
+      );
+      setNotes("");
+      const next = queue.find((i) => i.id !== selected.id);
+      setSelectedId(next?.id ?? null);
+    } catch {
+      toast.error("Could not save the decision. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const cardCls = (active: boolean) =>
@@ -98,12 +122,22 @@ export function ApprovalQueue({ items, onDecision }: ApprovalQueueProps) {
         <div className="flex flex-col bg-white lg:overflow-y-auto">
           {selected ? (
             <div className="flex min-h-full flex-col p-5">
-              <div className="flex aspect-video items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--muted)]">
-                <ImageIcon
-                  size={28}
-                  strokeWidth={1.5}
-                  className="text-[var(--text-muted)]"
-                />
+              <div className="overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--muted)]">
+                {selected.photoUrl || selected.photoDataUrl ? (
+                  <img
+                    src={selected.photoUrl || selected.photoDataUrl}
+                    alt={selected.name}
+                    className="aspect-video w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex aspect-video items-center justify-center">
+                    <ImageIcon
+                      size={28}
+                      strokeWidth={1.5}
+                      className="text-[var(--text-muted)]"
+                    />
+                  </div>
+                )}
               </div>
 
               <h2 className="mt-4 text-[16px] font-semibold text-[#111111]">
@@ -126,33 +160,33 @@ export function ApprovalQueue({ items, onDecision }: ApprovalQueueProps) {
               )}
 
               <div className="mt-5">
-                <label className="eyebrow mb-1.5 block">Review Notes</label>
+                <label className="eyebrow mb-1.5 block">Review Notes (optional)</label>
                 <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
-                  placeholder="Required before a decision…"
+                  placeholder="Optional context for this decision"
                   className="rounded-[6px] border-[var(--border)] focus-visible:border-black focus-visible:ring-0"
                 />
               </div>
 
               <div className="mt-auto space-y-2 pt-5">
                 <Button
-                  disabled={!notes.trim()}
+                  disabled={saving}
                   onClick={() => decide("approved")}
-                  className="h-10 w-full gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222] disabled:bg-[var(--muted)] disabled:text-[var(--text-muted)]"
+                  className="h-10 w-full gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222] disabled:opacity-60"
                 >
                   <Check size={16} strokeWidth={1.75} />
-                  Approve
+                  {saving ? "Saving..." : "Approve"}
                 </Button>
                 <Button
-                  disabled={!notes.trim()}
+                  disabled={saving}
                   variant="outline"
                   onClick={() => decide("rejected")}
-                  className="h-10 w-full gap-2 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)] disabled:border-[var(--border)] disabled:text-[var(--text-muted)]"
+                  className="h-10 w-full gap-2 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)] disabled:opacity-60"
                 >
                   <X size={16} strokeWidth={1.75} />
-                  Reject
+                  {saving ? "Saving..." : "Reject"}
                 </Button>
               </div>
             </div>

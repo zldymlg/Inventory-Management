@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
-import { QrCode, Printer, Package, Download, CheckSquare, Square } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { QrCode, Printer, Package, Download, CheckSquare, Square, History, FileText, FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "./PageHeader";
 import { StatusBadge } from "./StatusBadge";
 import { QRCode } from "./QRCode";
 import { exportQrPdf } from "./qrPdf";
+import { exportToPDF } from "./ExportToPDF";
+import { InventoryGridSkeleton } from "./PageSkeletons";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import {
@@ -12,22 +14,35 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from "./ui/dialog";
 import type { InventoryItem } from "./data";
+import { ItemLedgerDialog } from "./ItemLedgerDialog";
+import { buildItemQrScanUrl } from "../lib/api";
 
 interface InventoryGridProps {
+  token: string;
   items: InventoryItem[];
+  loading?: boolean;
 }
 
-export function InventoryGrid({ items }: InventoryGridProps) {
+export function InventoryGrid({ token, items, loading = false }: InventoryGridProps) {
   const approved = useMemo(
     () => items.filter((i) => i.status === "approved"),
     [items],
   );
   const [active, setActive] = useState<InventoryItem | null>(null);
+  const [ledgerItem, setLedgerItem] = useState<InventoryItem | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
+  useEffect(() => {
+    if (!active) return;
+    const next = items.find((item) => item.id === active.id);
+    if (next) setActive(next);
+  }, [items, active]);
+
   const allSelected = approved.length > 0 && selected.size === approved.length;
+  const selectedApproved = approved.filter((item) => selected.has(item.id));
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -39,18 +54,104 @@ export function InventoryGrid({ items }: InventoryGridProps) {
   const toggleAll = () =>
     setSelected(allSelected ? new Set() : new Set(approved.map((i) => i.id)));
 
-  const download = async () => {
-    const chosen = approved.filter((i) => selected.has(i.id));
-    if (chosen.length === 0) return;
+  const downloadQrPdf = async () => {
+    if (selectedApproved.length === 0) return;
     try {
-      await exportQrPdf(chosen);
+      await exportQrPdf(selectedApproved, `parish-qr-codes-${new Date().toISOString().slice(0, 10)}.pdf`);
       toast.success(
-        `Exported ${chosen.length} QR code${chosen.length === 1 ? "" : "s"} to PDF.`,
+        `Exported ${selectedApproved.length} QR code${selectedApproved.length === 1 ? "" : "s"} to PDF.`,
       );
     } catch {
       toast.error("Could not generate the PDF. Please try again.");
     }
   };
+
+  const downloadQrExcel = async () => {
+    if (selectedApproved.length === 0) return;
+    try {
+      const { Workbook } = await import("exceljs");
+      const workbook = new Workbook();
+      const sheet = workbook.addWorksheet("QR Codes");
+      sheet.columns = [
+        { header: "Item Name", key: "name", width: 30 },
+        { header: "Item Code", key: "code", width: 20 },
+        { header: "Category", key: "category", width: 18 },
+        { header: "Location", key: "location", width: 18 },
+      ];
+      selectedApproved.forEach((item) => {
+        sheet.addRow({
+          name: item.name,
+          code: item.code,
+          category: item.category,
+          location: item.location,
+        });
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadBlob(buffer, `parish-qr-codes-${new Date().toISOString().slice(0, 10)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      toast.success(`Exported ${selectedApproved.length} QR code${selectedApproved.length === 1 ? "" : "s"} to Excel.`);
+    } catch {
+      toast.error("Could not generate the Excel file.");
+    }
+  };
+
+  const downloadInventoryPdf = async () => {
+    if (approved.length === 0) return;
+    try {
+      await exportToPDF({
+        fileName: `inventory-${new Date().toISOString().slice(0, 10)}.pdf`,
+        title: "Parish Inventory Export",
+        subtitle: "Approved inventory items",
+        filters: ["Status: Approved"],
+        columns: [
+          { header: "Item", value: (row) => row.name },
+          { header: "Code", value: (row) => row.code },
+          { header: "Category", value: (row) => row.category },
+          { header: "Location", value: (row) => row.location },
+          { header: "Qty", value: (row) => String(row.quantity) },
+        ],
+        rows: approved,
+      });
+      toast.success("Inventory PDF downloaded.");
+    } catch {
+      toast.error("Could not generate the inventory PDF.");
+    }
+  };
+
+  const downloadInventoryExcel = async () => {
+    if (approved.length === 0) return;
+    try {
+      const { Workbook } = await import("exceljs");
+      const workbook = new Workbook();
+      const sheet = workbook.addWorksheet("Inventory");
+      sheet.columns = [
+        { header: "Item", key: "name", width: 30 },
+        { header: "Code", key: "code", width: 20 },
+        { header: "Category", key: "category", width: 18 },
+        { header: "Location", key: "location", width: 18 },
+        { header: "Qty", key: "quantity", width: 10 },
+        { header: "Status", key: "status", width: 14 },
+      ];
+      approved.forEach((item) => {
+        sheet.addRow({
+          name: item.name,
+          code: item.code,
+          category: item.category,
+          location: item.location,
+          quantity: item.quantity,
+          status: item.status,
+        });
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadBlob(buffer, `inventory-${new Date().toISOString().slice(0, 10)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      toast.success("Inventory Excel downloaded.");
+    } catch {
+      toast.error("Could not generate the inventory Excel file.");
+    }
+  };
+
+  if (loading && approved.length === 0) {
+    return <InventoryGridSkeleton />;
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -59,7 +160,7 @@ export function InventoryGrid({ items }: InventoryGridProps) {
         subtitle={`${approved.length} catalogued item${approved.length === 1 ? "" : "s"}`}
         action={
           approved.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={toggleAll}
                 className="flex items-center gap-1.5 rounded-[6px] border border-[var(--border-strong)] bg-white px-3 py-1.5 text-[13px] text-[#111111] hover:bg-[var(--accent)]"
@@ -72,12 +173,36 @@ export function InventoryGrid({ items }: InventoryGridProps) {
                 {allSelected ? "Deselect all" : "Select all"}
               </button>
               <Button
-                onClick={download}
-                disabled={selected.size === 0}
+                onClick={downloadQrPdf}
+                disabled={selectedApproved.length === 0}
                 className="h-8 gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222] disabled:bg-[var(--muted)] disabled:text-[var(--text-muted)]"
               >
                 <Download size={16} strokeWidth={1.75} />
-                Download PDF{selected.size > 0 ? ` (${selected.size})` : ""}
+                QR PDF{selectedApproved.length > 0 ? ` (${selectedApproved.length})` : ""}
+              </Button>
+              <Button
+                onClick={downloadQrExcel}
+                disabled={selectedApproved.length === 0}
+                variant="outline"
+                className="h-8 gap-2 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)] disabled:border-[var(--border)] disabled:text-[var(--text-muted)]"
+              >
+                <FileSpreadsheet size={16} strokeWidth={1.75} />
+                QR Excel
+              </Button>
+              <Button
+                onClick={downloadInventoryPdf}
+                className="h-8 gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222]"
+              >
+                <FileText size={16} strokeWidth={1.75} />
+                Inventory PDF
+              </Button>
+              <Button
+                onClick={downloadInventoryExcel}
+                variant="outline"
+                className="h-8 gap-2 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)]"
+              >
+                <FileSpreadsheet size={16} strokeWidth={1.75} />
+                Inventory Excel
               </Button>
             </div>
           )
@@ -129,7 +254,7 @@ export function InventoryGrid({ items }: InventoryGridProps) {
                     className="mt-4 h-9 w-full gap-2 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)]"
                   >
                     <QrCode size={16} strokeWidth={1.75} />
-                    View / Print QR
+                    View
                   </Button>
                 </div>
               );
@@ -139,24 +264,57 @@ export function InventoryGrid({ items }: InventoryGridProps) {
       </div>
 
       <Dialog open={!!active} onOpenChange={(o) => !o && setActive(null)}>
-        <DialogContent className="max-w-[340px] rounded-[6px]">
-          <DialogHeader>
-            <DialogTitle className="text-[16px] font-semibold">
+        <DialogContent className="max-w-[380px] rounded-[10px] p-0">
+          <DialogHeader className="border-b border-[var(--border)] px-5 py-4">
+            <DialogTitle className="text-[16px] font-semibold text-[#111111]">
               {active?.name}
             </DialogTitle>
           </DialogHeader>
           {active && (
-            <div className="flex flex-col items-center">
-              <div className="rounded-[6px] border border-[var(--border)] p-3">
-                <QRCode value={active.code} size={180} />
+            <div className="px-5 pb-5">
+              <div className="mt-4 rounded-[10px] border border-[var(--border)] bg-[var(--accent)]/60 p-3">
+                <div className="rounded-[8px] border border-white/70 bg-white p-3">
+                  <QRCode value={buildItemQrScanUrl(active.code)} size={180} />
+                </div>
               </div>
-              <div className="mt-3 font-mono text-[14px] text-[#111111]">
-                {active.code}
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <StatusBadge status={active.status} size="sm" filled />
+                <span className="rounded-full bg-black px-2.5 py-1 text-[11px] font-medium text-white">
+                  Qty {active.quantity}
+                </span>
               </div>
-              <div className="text-[12px] text-[var(--muted-foreground)]">
-                {active.category} · {active.location}
+
+              <div className="mt-4 rounded-[8px] border border-[var(--border)] bg-white p-3">
+                <div className="text-[11px] uppercase tracking-[0.24em] text-[var(--text-muted)]">
+                  Reference
+                </div>
+                <div className="mt-1 font-mono text-[14px] text-[#111111]">{active.code}</div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {active.category ? (
+                    <span className="rounded-full border border-[var(--border-strong)] px-2.5 py-1 text-[11px] text-[#111111]">
+                      {active.category}
+                    </span>
+                  ) : null}
+                  {active.location ? (
+                    <span className="rounded-full border border-[var(--border-strong)] px-2.5 py-1 text-[11px] text-[#111111]">
+                      {active.location}
+                    </span>
+                  ) : null}
+                </div>
+                {active.description ? (
+                  <div className="mt-3 text-[12px] text-[var(--muted-foreground)]">
+                    {active.description}
+                  </div>
+                ) : null}
+                {active.notes ? (
+                  <div className="mt-2 text-[12px] text-[var(--muted-foreground)]">
+                    {active.notes}
+                  </div>
+                ) : null}
               </div>
-              <div className="mt-5 flex w-full gap-3">
+
+              <div className="mt-4 flex w-full gap-3">
                 <Button
                   onClick={() => window.print()}
                   className="h-10 flex-1 gap-2 rounded-[6px] bg-black text-white hover:bg-[#222222]"
@@ -172,10 +330,33 @@ export function InventoryGrid({ items }: InventoryGridProps) {
                   Close
                 </Button>
               </div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setLedgerItem(active);
+                  setActive(null);
+                }}
+                className="mt-3 h-10 w-full gap-2 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)]"
+              >
+                <History size={16} strokeWidth={1.75} />
+                View Ledger History
+              </Button>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      <ItemLedgerDialog token={token} item={ledgerItem} open={!!ledgerItem} onOpenChange={(open) => !open && setLedgerItem(null)} />
     </div>
   );
+}
+
+function downloadBlob(data: ArrayBuffer | Uint8Array | BlobPart, fileName: string, mimeType: string) {
+  const blob = new Blob([data], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
 }

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Circle, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "./PageHeader";
+import { UsersRolesSkeleton } from "./PageSkeletons";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import {
@@ -18,13 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import {
-  INITIAL_USERS,
-  ROLE_LABELS,
-  type ParishUser,
-  type Role,
-  type UserStatus,
-} from "./data";
+import { ROLE_LABELS, type ParishUser, type Role, type UserStatus } from "./data";
+import { createParishUser, mapUserRow } from "../lib/api";
 
 const STATUS_LABEL: Record<UserStatus, string> = {
   active: "Active",
@@ -47,10 +43,26 @@ function StatusPill({ status }: { status: UserStatus }) {
 
 const EMPTY_NEW = { name: "", email: "", role: "user" as Role };
 
-export function UsersRoles() {
-  const [users, setUsers] = useState<ParishUser[]>(INITIAL_USERS);
+interface UsersRolesProps {
+  users: ParishUser[];
+  loading?: boolean;
+  token: string;
+  onUserCreated?: (user: ParishUser) => void;
+}
+
+export function UsersRoles({ users: initialUsers, loading = false, token, onUserCreated }: UsersRolesProps) {
+  const [users, setUsers] = useState<ParishUser[]>(initialUsers);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ ...EMPTY_NEW });
+  const [draft, setDraft] = useState({ ...EMPTY_NEW, username: "", password: "", confirmPassword: "" });
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    setUsers(initialUsers);
+  }, [initialUsers]);
+
+  if (loading && users.length === 0) {
+    return <UsersRolesSkeleton />;
+  }
 
   const changeRole = (id: string, role: Role) =>
     setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u)));
@@ -58,24 +70,47 @@ export function UsersRoles() {
   const changeStatus = (id: string, status: UserStatus) =>
     setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status } : u)));
 
-  const createAccount = () => {
+  const createAccount = async () => {
+    if (creating) return;
     const name = draft.name.trim();
+    const username = draft.username.trim();
     const email = draft.email.trim();
-    if (!name || !email) {
-      toast.error("Name and email are required.");
+    const password = draft.password.trim();
+    if (!name || !username || !email || !password) {
+      toast.error("Name, username, email, and password are required.");
+      return;
+    }
+    if (password !== draft.confirmPassword.trim()) {
+      toast.error("Passwords do not match.");
       return;
     }
     if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
       toast.error("An account with that email already exists.");
       return;
     }
-    setUsers((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, name, email, role: draft.role, status: "pending" },
-    ]);
-    toast.success(`Account created for ${name}.`);
-    setDraft({ ...EMPTY_NEW });
-    setOpen(false);
+    try {
+      setCreating(true);
+      const backendRole = draft.role === "user" ? "contributor" : draft.role;
+      const created = await createParishUser(token, {
+        full_name: name,
+        username,
+        email,
+        role: backendRole,
+        password,
+        confirm_password: draft.confirmPassword,
+      });
+      const createdUser = mapUserRow(created);
+      const next = [...users, createdUser];
+      setUsers(next);
+      onUserCreated?.(createdUser);
+      toast.success(`Account created for ${name}.`);
+      setDraft({ ...EMPTY_NEW, username: "", password: "", confirmPassword: "" });
+      setOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create the account.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const fieldCls =
@@ -181,6 +216,37 @@ export function UsersRoles() {
               />
             </div>
             <div>
+              <label className="eyebrow mb-1.5 block">Username</label>
+              <Input
+                value={draft.username}
+                onChange={(e) => setDraft((d) => ({ ...d, username: e.target.value }))}
+                placeholder="SOCCOM"
+                className={fieldCls}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="eyebrow mb-1.5 block">Password</label>
+                <Input
+                  type="password"
+                  value={draft.password}
+                  onChange={(e) => setDraft((d) => ({ ...d, password: e.target.value }))}
+                  placeholder="Create a password"
+                  className={fieldCls}
+                />
+              </div>
+              <div>
+                <label className="eyebrow mb-1.5 block">Confirm Password</label>
+                <Input
+                  type="password"
+                  value={draft.confirmPassword}
+                  onChange={(e) => setDraft((d) => ({ ...d, confirmPassword: e.target.value }))}
+                  placeholder="Re-enter password"
+                  className={fieldCls}
+                />
+              </div>
+            </div>
+            <div>
               <label className="eyebrow mb-1.5 block">Role</label>
               <Select
                 value={draft.role}
@@ -213,9 +279,10 @@ export function UsersRoles() {
             </Button>
             <Button
               onClick={createAccount}
+              disabled={creating}
               className="h-10 rounded-[6px] bg-black text-white hover:bg-[#222222]"
             >
-              Create Account
+              {creating ? "Creating..." : "Create Account"}
             </Button>
           </DialogFooter>
         </DialogContent>
