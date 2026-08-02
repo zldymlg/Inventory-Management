@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Download, Smartphone } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Smartphone } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import type { Role } from "./data";
@@ -66,7 +66,7 @@ export function Login({ onLogin }: LoginProps) {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     try {
@@ -106,9 +106,9 @@ export function Login({ onLogin }: LoginProps) {
               id="username"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setUsername(e.target.value)}
               className="h-10 rounded-[6px] border-[var(--border)] focus-visible:border-black focus-visible:ring-0"
-              placeholder="SOCCOM"
+              placeholder="Username"
               required
             />
           </div>
@@ -117,8 +117,8 @@ export function Login({ onLogin }: LoginProps) {
             id="password"
             label="Password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="SOCCOM123"
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
+            placeholder="Password"
             required
           />
 

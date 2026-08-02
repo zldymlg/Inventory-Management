@@ -298,6 +298,29 @@ export default function App() {
 
         <main className="min-h-0 flex-1 overflow-hidden">{renderPage()}</main>
       </div>
+      {mobileOpen && (
+        <div className="lg:hidden">
+          <button
+            type="button"
+            className="fixed inset-0 z-40 bg-black/35"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close menu"
+          />
+          <div className="fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[280px] shadow-xl">
+            <Sidebar
+              role={user.role}
+              userName={userName}
+              current={page}
+              onNavigate={navigate}
+              collapsed={false}
+              onToggle={() => setCollapsed((c) => !c)}
+              onSignOut={logout}
+              mobile
+              onClose={() => setMobileOpen(false)}
+            />
+          </div>
+        </div>
+      )}
       <Toaster position="bottom-right" />
     </div>
   );

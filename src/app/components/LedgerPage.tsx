@@ -91,6 +91,22 @@ export function LedgerPage({ token, role, userName, items, users }: LedgerPagePr
 
   const download = async () => {
     try {
+      const downloadRows: LedgerRow[] = isAdmin
+        ? rows
+        : ownedItems.map((item, index) => ({
+            ledger_id: Number(item.id.replace(/\D/g, "")) || index + 1,
+            created_at: item.submittedAt,
+            item_name: item.name,
+            item_id: Number(item.id.replace(/\D/g, "")) || 0,
+            action_type: "created",
+          performed_by: null,
+            performer_name: item.submittedBy,
+            previous_value: "",
+            new_value: item.description || "",
+            item_status: item.status,
+            notes: item.description || "",
+          }));
+
       await exportToPDF({
         fileName: isAdmin ? "global-ledger.pdf" : "my-ledger.pdf",
         title: isAdmin ? "Parish Global Ledger" : "Parish Ledger",
@@ -110,14 +126,7 @@ export function LedgerPage({ token, role, userName, items, users }: LedgerPagePr
           { header: "Performed By", value: (row) => row.performer_name || "System" },
           { header: "Notes", value: (row) => row.notes || "" },
         ],
-        rows: isAdmin ? rows : ownedItems.map((item) => ({
-          created_at: item.submittedAt,
-          item_name: item.name,
-          item_id: Number(item.id.replace(/\D/g, "")) || 0,
-          action_type: "created",
-          performer_name: item.submittedBy,
-          notes: item.description || "",
-        })),
+        rows: downloadRows,
       });
       toast.success("PDF generated.");
     } catch {
