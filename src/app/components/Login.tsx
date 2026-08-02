@@ -18,8 +18,8 @@ interface LoginProps {
 }
 
 export function Login({ onLogin }: LoginProps) {
-  const [username, setUsername] = useState("SOCCOM");
-  const [password, setPassword] = useState("SOCCOM123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -90,12 +90,12 @@ export function Login({ onLogin }: LoginProps) {
     <div className="min-h-screen w-full flex items-center justify-center bg-white px-4">
       <div className="w-[380px] rounded-[6px] border border-[var(--border)] bg-white p-8">
         <div className="flex flex-col items-center text-center">
-          <BrandMark size={56} className="h-14 w-14 border border-[var(--border)] bg-white p-1 shadow-sm" />
-          <h1 className="mt-5 text-[20px] font-semibold text-[#111111]">
-            Parish Inventory
+          <BrandMark size={90} className="h-20 w-20 border border-[var(--border)] bg-white p-1 shadow-sm" />
+          <h1 className="mt-5 text-[20px] font-semibold text-[#111111]" >
+           Hearts of Jesus and Mary Parish Inventory System
           </h1>
           <p className="mt-1 text-[13px] text-[var(--muted-foreground)]">
-            Secure local login
+            Powered by Commission on Social Communication
           </p>
         </div>
 

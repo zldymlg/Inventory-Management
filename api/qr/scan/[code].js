@@ -32,6 +32,13 @@ function escapeAttr(value) {
   return escapeHtml(value).replace(/`/g, "&#96;");
 }
 
+function formatPdfImageType(contentType) {
+  if (!contentType) return null;
+  if (contentType.includes("png")) return "PNG";
+  if (contentType.includes("jpeg") || contentType.includes("jpg")) return "JPEG";
+  return null;
+}
+
 async function fetchImageDataUrl(imageUrl) {
   if (!imageUrl) return null;
 
@@ -39,9 +46,10 @@ async function fetchImageDataUrl(imageUrl) {
     const response = await fetch(imageUrl);
     if (!response.ok) return null;
     const contentType = response.headers.get("content-type") || "image/jpeg";
+    const format = formatPdfImageType(contentType);
+    if (!format) return null;
     const bytes = await response.arrayBuffer();
     const base64 = Buffer.from(bytes).toString("base64");
-    const format = contentType.includes("png") ? "PNG" : "JPEG";
     return { dataUrl: `data:${contentType};base64,${base64}`, format };
   } catch {
     return null;
@@ -57,7 +65,7 @@ function fitContainedImage(imageWidth, imageHeight, boxWidth, boxHeight) {
 }
 
 function baseStyles() {
-  return `:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:linear-gradient(180deg,#f7f4ee 0%,#ffffff 100%);color:#111}.shell{min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(980px,100%);background:#fff;border:1px solid #e6e2da;border-radius:20px;padding:24px;box-shadow:0 24px 80px rgba(17,17,17,.08)}.hero{display:grid;grid-template-columns:160px 1fr;gap:20px;align-items:center;margin-bottom:24px}.photo{width:160px;height:160px;border-radius:18px;object-fit:cover;border:1px solid #e6e2da;background:#f6f6f6}.placeholder{display:grid;place-items:center;color:#7a7368;font-size:14px}.eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:11px;color:#7a7368;margin:0 0 8px}.subtle{color:#6d665d;margin:8px 0 0}.actions{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px}.action{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 16px;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-size:13px;font-weight:600;transition:background .15s ease}.action:hover{background:#222}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}.field{padding:14px;border:1px solid #ece7de;border-radius:14px;background:#fcfbf8}.field span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#8a8377;margin-bottom:6px}.field strong{font-size:14px;color:#111}.qr{margin-top:28px;display:flex;gap:16px;align-items:center}.qr img{width:120px;height:120px;border:1px solid #e6e2da;border-radius:14px;background:#fff;padding:8px}@media (max-width:640px){.hero{grid-template-columns:1fr}.photo{width:100%;height:auto;aspect-ratio:1}.grid{grid-template-columns:1fr}.qr{flex-direction:column;align-items:flex-start}}`;
+  return `:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:radial-gradient(circle at top,#f3efe7 0,#f8f6f2 36%,#ffffff 100%);color:#111}.shell{min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(1040px,100%);background:rgba(255,255,255,.96);border:1px solid #e7e1d7;border-radius:28px;padding:24px;box-shadow:0 28px 90px rgba(17,17,17,.08);backdrop-filter:blur(8px)}.hero{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:stretch;margin-bottom:22px}.photoPanel{border:1px solid #e9e2d7;border-radius:22px;overflow:hidden;background:#f7f3ec;min-height:260px}.photo{width:100%;height:100%;object-fit:cover;display:block}.placeholder{display:grid;place-items:center;color:#7b7368;font-size:14px;min-height:260px}.content{display:flex;flex-direction:column;justify-content:space-between;padding:4px 2px}.eyebrow{display:inline-flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.16em;font-size:11px;color:#6f685f;margin:0 0 10px}.eyebrow::before{content:'';width:24px;height:1px;background:#111;opacity:.25}.title{margin:0;font-size:clamp(28px,3vw,42px);line-height:1.02;letter-spacing:-.04em}.subtle{color:#6d665d;margin:10px 0 0;max-width:56ch;line-height:1.6}.actions{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}.action{display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 18px;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-size:13px;font-weight:700;transition:transform .15s ease,background .15s ease}.action:hover{background:#222;transform:translateY(-1px)}.metaRow{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #dbd4c8;border-radius:999px;padding:8px 12px;font-size:12px;color:#111;background:#fff}.chipStrong{background:#111;color:#fff;border-color:#111}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}.field{padding:15px;border:1px solid #ece7de;border-radius:16px;background:linear-gradient(180deg,#fff 0,#fbfaf7 100%)}.field span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#8a8377;margin-bottom:6px}.field strong{font-size:14px;color:#111;word-break:break-word}.qr{margin-top:22px;display:grid;grid-template-columns:140px 1fr;gap:16px;align-items:center;padding:16px;border:1px solid #ece7de;border-radius:20px;background:#fff}.qr img{width:140px;height:140px;border:1px solid #e6e2da;border-radius:16px;background:#fff;padding:8px}.qrCode{font-size:13px;color:#111;word-break:break-word}.note{margin-top:6px;color:#6d665d;font-size:12px;line-height:1.5}.stack{display:flex;flex-direction:column;gap:18px}@media (max-width:760px){.hero{grid-template-columns:1fr}.content{padding:0}.photoPanel,.placeholder{min-height:220px}.grid{grid-template-columns:1fr}.qr{grid-template-columns:1fr;justify-items:center;text-align:center}.qrCode{max-width:34ch}}`;
 }
 
 function renderPage(title, body) {
@@ -87,19 +95,23 @@ async function createPdfBuffer({ item, qrImage, downloadUrl, imageUrl }) {
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 14;
   const contentW = pageW - margin * 2;
+  const innerW = contentW - 6;
   const imageData = await fetchImageDataUrl(imageUrl);
   const imageProps = imageData ? doc.getImageProperties(imageData.dataUrl) : null;
 
   const drawHeader = () => {
     doc.setFillColor(17, 17, 17);
-    doc.rect(0, 0, pageW, 24, "F");
+    doc.rect(0, 0, pageW, 34, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(14);
+    doc.setFontSize(15);
     doc.setTextColor(255, 255, 255);
-    doc.text("Parish Inventory", margin, 11);
+    doc.text("Parish Inventory", margin, 12);
     doc.setFontSize(8.5);
     doc.setFont("helvetica", "normal");
-    doc.text("Public item sheet", margin, 17.5);
+    doc.text("Public item sheet", margin, 19);
+    doc.setFontSize(7.5);
+    doc.setTextColor(212, 212, 212);
+    doc.text("Generated from the scanned QR code", pageW - margin, 12, { align: "right" });
   };
 
   const drawSectionTitle = (text, y) => {
@@ -115,29 +127,71 @@ async function createPdfBuffer({ item, qrImage, downloadUrl, imageUrl }) {
     doc.roundedRect(x, y, w, h, 4, 4, "FD");
   };
 
+  const drawPill = (text, x, y, fillColor = [17, 17, 17], textColor = [255, 255, 255]) => {
+    const textWidth = doc.getTextWidth(text) + 8;
+    doc.setFillColor(fillColor[0], fillColor[1], fillColor[2]);
+    doc.roundedRect(x, y, textWidth, 8, 4, 4, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.2);
+    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+    doc.text(text, x + textWidth / 2, y + 5.4, { align: "center" });
+    return textWidth;
+  };
+
   drawHeader();
 
-  let y = 30;
+  let y = 40;
 
-  drawSectionTitle("Item", y);
-  y += 4;
-  const imageBoxH = 46;
-  drawCard(margin, y, contentW, 52);
+  drawCard(margin, y, contentW, 74);
+  const photoX = margin + 4;
+  const photoY = y + 4;
+  const photoW = 72;
+  const photoH = 66;
+  doc.setFillColor(247, 243, 236);
+  doc.roundedRect(photoX, photoY, photoW, photoH, 4, 4, "F");
   if (imageData && imageProps) {
-    const fit = fitContainedImage(imageProps.width, imageProps.height, contentW - 6, imageBoxH);
-    const imageX = margin + 3 + (contentW - 6 - fit.width) / 2;
-    const imageY = y + 3 + (imageBoxH - fit.height) / 2;
+    const fit = fitContainedImage(imageProps.width, imageProps.height, photoW, photoH);
+    const imageX = photoX + (photoW - fit.width) / 2;
+    const imageY = photoY + (photoH - fit.height) / 2;
     doc.addImage(imageData.dataUrl, imageData.format, imageX, imageY, fit.width, fit.height);
   } else {
-    doc.setFillColor(246, 246, 246);
-    doc.roundedRect(margin + 3, y + 3, contentW - 6, 46, 3, 3, "F");
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(122, 115, 104);
-    doc.text("No image attached", pageW / 2, y + 28, { align: "center" });
+    doc.text("No image attached", photoX + photoW / 2, photoY + 35, { align: "center" });
   }
 
-  y += 60;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(17, 17, 17);
+  doc.text(item.item_name, photoX + photoW + 8, y + 14, { maxWidth: innerW - photoW - 20 });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(109, 102, 93);
+  doc.text(item.description || "Public scan detail sheet for this inventory item.", photoX + photoW + 8, y + 22, {
+    maxWidth: innerW - photoW - 20,
+  });
+
+  let pillX = photoX + photoW + 8;
+  const pillY = y + 34;
+  pillX += drawPill(item.status || "Unknown", pillX, pillY);
+  pillX += 4;
+  pillX += drawPill(item.category || "Uncategorized", pillX, pillY, [255, 255, 255], [17, 17, 17]);
+  pillX += 4;
+  if (item.location) {
+    drawPill(item.location, pillX, pillY, [255, 255, 255], [17, 17, 17]);
+  }
+
+  const codeLine = item.qr_code_value || `ITEM-${item.item_id}`;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(122, 115, 104);
+  doc.text("Reference", photoX + photoW + 8, y + 50);
+  doc.setFontSize(11);
+  doc.setTextColor(17, 17, 17);
+  doc.text(codeLine, photoX + photoW + 8, y + 58, { maxWidth: innerW - photoW - 20 });
+
+  y += 82;
 
   const fields = [
     ["Item", item.item_name],
@@ -177,7 +231,7 @@ async function createPdfBuffer({ item, qrImage, downloadUrl, imageUrl }) {
   });
 
   y += Math.ceil(fields.length / detailCols) * (detailRowH + 3);
-  y += 2;
+  y += 4;
 
   const footerHeight = 50;
   if (y + footerHeight > pageH - 14) {
@@ -188,6 +242,8 @@ async function createPdfBuffer({ item, qrImage, downloadUrl, imageUrl }) {
   drawSectionTitle("QR", y);
   y += 4;
   drawCard(margin, y, contentW, footerHeight);
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(margin + 4, y + 4, 42, 42, 4, 4, "F");
   doc.addImage(qrImage, "PNG", margin + 4, y + 4, 42, 42);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
@@ -197,6 +253,7 @@ async function createPdfBuffer({ item, qrImage, downloadUrl, imageUrl }) {
   doc.setFontSize(8);
   doc.setTextColor(122, 115, 104);
   doc.text(downloadUrl, margin + 52, y + 20, { maxWidth: contentW - 58 });
+  doc.text("Scan the code to open the live item view.", margin + 52, y + 28, { maxWidth: contentW - 58 });
 
   return Buffer.from(doc.output("arraybuffer"));
 }

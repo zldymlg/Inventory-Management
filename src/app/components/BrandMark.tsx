@@ -3,7 +3,7 @@ interface BrandMarkProps {
   className?: string;
 }
 
-export function BrandMark({ size = 40, className = "" }: BrandMarkProps) {
+export function BrandMark({ size = 50, className = "" }: BrandMarkProps) {
   return (
     <img
       src="/downloads/HJMPLOGO.png"

@@ -1,5 +1,5 @@
-const CACHE_NAME = "hjmp-inventory-pwa-v2";
-const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/downloads/HJMPLOGO.png?v=2"];
+const CACHE_NAME = "hjmp-inventory-pwa-v3";
+const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/downloads/HJMPLOGO.png?v=3"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
