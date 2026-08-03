@@ -32,6 +32,14 @@ function escapeAttr(value) {
   return escapeHtml(value).replace(/`/g, "&#96;");
 }
 
+function sanitizeFileName(value) {
+  return String(value || "item")
+    .trim()
+    .replace(/[^a-z0-9-_]+/gi, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "") || "item";
+}
+
 function formatPdfImageType(contentType) {
   if (!contentType) return null;
   if (contentType.includes("png")) return "PNG";
@@ -78,10 +86,10 @@ function renderItemPage({ item, imageUrl, qrImage, downloadUrl }) {
     ["Code", item.qr_code_value || `ITEM-${item.item_id}`],
     ["Category", item.category || "Uncategorized"],
     ["Location", item.location || "Unknown"],
-    ["Condition", item.condition || "—"],
+    ["Description", item.description || "—"],
     ["Status", item.status || "—"],
     ["Submitted by", item.submitted_by_name || "—"],
-    ["Custodian", item.custodian_name || "—"],
+    ["Contributor (Username)", item.submitted_by_username || "—"],
     ["Approver", item.approver_name || "—"],
   ];
 
@@ -198,10 +206,10 @@ async function createPdfBuffer({ item, qrImage, downloadUrl, imageUrl }) {
     ["Code", item.qr_code_value || `ITEM-${item.item_id}`],
     ["Category", item.category || "Uncategorized"],
     ["Location", item.location || "Unknown"],
-    ["Condition", item.condition || "—"],
+    ["Description", item.description || "—"],
     ["Status", item.status || "—"],
     ["Submitted by", item.submitted_by_name || "—"],
-    ["Custodian", item.custodian_name || "—"],
+    ["Contributor (Username)", item.submitted_by_username || "—"],
     ["Approver", item.approver_name || "—"],
   ];
 
@@ -302,7 +310,7 @@ export default async function handler(req, res) {
         .limit(1)
         .maybeSingle(),
       userIds.length
-        ? supabase.from("users").select("user_id, full_name").in("user_id", userIds)
+        ? supabase.from("users").select("user_id, username, full_name").in("user_id", userIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
 
@@ -313,12 +321,15 @@ export default async function handler(req, res) {
       throw usersResult.error;
     }
 
-    const userLookup = new Map((usersResult.data || []).map((user) => [user.user_id, user.full_name]));
+    const userLookup = new Map((usersResult.data || []).map((user) => [user.user_id, { full_name: user.full_name, username: user.username }]));
     const item = {
       ...selectedItem,
-      submitted_by_name: userLookup.get(selectedItem.submitted_by) || null,
-      custodian_name: userLookup.get(selectedItem.custodian_id) || null,
-      approver_name: userLookup.get(selectedItem.approved_by) || null,
+      submitted_by_name: userLookup.get(selectedItem.submitted_by)?.full_name || null,
+      submitted_by_username: userLookup.get(selectedItem.submitted_by)?.username || null,
+      custodian_name: userLookup.get(selectedItem.custodian_id)?.full_name || null,
+      custodian_username: userLookup.get(selectedItem.custodian_id)?.username || null,
+      approver_name: userLookup.get(selectedItem.approved_by)?.full_name || null,
+      approver_username: userLookup.get(selectedItem.approved_by)?.username || null,
     };
     const imageUrl = imagesResult.data?.image_url || "";
     const scanUrl = `${publicSiteUrl}/api/qr/scan/${encodeURIComponent(item.qr_code_value || item.item_name)}`;
@@ -328,7 +339,7 @@ export default async function handler(req, res) {
     if (String(req.query.format || "").toLowerCase() === "pdf") {
       const pdfBuffer = await createPdfBuffer({ item, qrImage, downloadUrl, imageUrl });
       res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `attachment; filename="${(item.qr_code_value || item.item_name || "item").replace(/[^a-z0-9-_]+/gi, "-")}.pdf"`);
+      res.setHeader("Content-Disposition", `attachment; filename="${sanitizeFileName(item.qr_code_value || item.item_name || "item")}.pdf"`);
       res.setHeader("Cache-Control", "no-store");
       res.status(200).send(pdfBuffer);
       return;
