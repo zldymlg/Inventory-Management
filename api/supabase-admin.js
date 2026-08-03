@@ -29,6 +29,13 @@ function sha256(value) {
   return crypto.createHash("sha256").update(String(value || "")).digest("hex");
 }
 
+function normalizeRole(value) {
+  if (value === "user" || value === "contributor") {
+    return "contributor";
+  }
+  return value;
+}
+
 async function getAuthedUser(supabase, req) {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
@@ -257,12 +264,13 @@ export default async function handler(req, res) {
         json(res, 400, { error: "All fields are required." });
         return;
       }
+      const normalizedRole = normalizeRole(role);
 
       const { data: authCreate, error: authCreateError } = await supabase.auth.admin.createUser({
         email,
         password,
         email_confirm: true,
-        user_metadata: { full_name, username, role },
+        user_metadata: { full_name, username, role: normalizedRole },
       });
 
       if (authCreateError || !authCreate.user) {
@@ -274,7 +282,7 @@ export default async function handler(req, res) {
         full_name,
         email,
         password_hash: sha256(password),
-        role,
+        role: normalizedRole,
         username: username || null,
       });
 
@@ -288,11 +296,52 @@ export default async function handler(req, res) {
         .select("user_id, full_name, email, role, is_active, created_at")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      json(res, 200, (data || []).map((row) => ({ ...row, username: null })));
+      json(res, 200, (data || []).map((row) => ({ ...row, role: normalizeRole(row.role), username: null })));
       return;
     }
 
-    if (action === "approve-item") {
+    if (action === "update-user") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
+      if (currentProfile.role !== "admin") {
+        json(res, 403, { error: "Insufficient permissions." });
+        return;
+      }
+
+      const { user_id, role, is_active } = payload || {};
+      if (!user_id) {
+        json(res, 400, { error: "user_id is required." });
+        return;
+      }
+
+      const updates = {};
+      if (role !== undefined) {
+        updates.role = normalizeRole(role);
+      }
+      if (typeof is_active === "boolean") {
+        updates.is_active = is_active;
+      }
+      if (!Object.keys(updates).length) {
+        json(res, 400, { error: "No updates provided." });
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("users")
+        .update(updates)
+        .eq("user_id", Number(user_id))
+        .select("user_id, full_name, email, role, is_active, created_at")
+        .single();
+      if (error || !data) {
+        json(res, 400, { error: error?.message || "Failed to update user." });
+        return;
+      }
+
+      json(res, 200, { ...data, role: normalizeRole(data.role), username: null });
+      return;
+    }
+
+if (action === "approve-item") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { id } = payload || {};
       if (!id) {
         json(res, 400, { error: "id is required." });
@@ -310,7 +359,7 @@ export default async function handler(req, res) {
       }
       const { data, error } = await supabase
         .from("inventory_items")
-        .update({ status: "approved", approved_by: authUser.user_id, updated_at: new Date().toISOString() })
+        .update({ status: "approved", approved_by: currentProfile.user_id, updated_at: new Date().toISOString() })
         .eq("item_id", Number(id))
         .select("*")
         .single();
@@ -321,7 +370,7 @@ export default async function handler(req, res) {
       await supabase.from("inventory_ledger").insert({
         item_id: data.item_id,
         action_type: "approved",
-        performed_by: authUser.user_id,
+        performed_by: currentProfile.user_id,
         notes: "Item approved.",
         previous_value: item,
         new_value: data,
@@ -331,7 +380,7 @@ export default async function handler(req, res) {
           user_id: item.submitted_by,
           type: "approval",
           title: "Inventory item approved",
-          message: `${authUser.full_name} approved ${item.item_name}.`,
+          message: `${currentProfile.full_name} approved ${item.item_name}.`,
           related_item_id: item.item_id,
         });
       }
@@ -339,7 +388,8 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "reject-item") {
+if (action === "reject-item") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { id, reason } = payload || {};
       if (!id || !reason) {
         json(res, 400, { error: "id and reason are required." });
@@ -365,11 +415,11 @@ export default async function handler(req, res) {
         json(res, 400, { error: error?.message || "Failed to reject item." });
         return;
       }
-      await supabase.from("rejection_tickets").insert({ item_id: item.item_id, rejected_by: authUser.user_id, reason, status: "open" });
+      await supabase.from("rejection_tickets").insert({ item_id: item.item_id, rejected_by: currentProfile.user_id, reason, status: "open" });
       await supabase.from("inventory_ledger").insert({
         item_id: item.item_id,
         action_type: "rejected",
-        performed_by: authUser.user_id,
+        performed_by: currentProfile.user_id,
         notes: reason,
         previous_value: item,
         new_value: data,
@@ -379,7 +429,7 @@ export default async function handler(req, res) {
           user_id: item.submitted_by,
           type: "rejection",
           title: "Inventory item rejected",
-          message: `${authUser.full_name} rejected ${item.item_name}. Reason: ${reason}`,
+          message: `${currentProfile.full_name} rejected ${item.item_name}. Reason: ${reason}`,
           related_item_id: item.item_id,
         });
       }
@@ -387,7 +437,8 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "reprint-qr") {
+if (action === "reprint-qr") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { id } = payload || {};
       if (!id) {
         json(res, 400, { error: "id is required." });
@@ -412,7 +463,7 @@ export default async function handler(req, res) {
       await supabase.from("inventory_ledger").insert({
         item_id: item.item_id,
         action_type: "qr_reprinted",
-        performed_by: authUser.user_id,
+        performed_by: currentProfile.user_id,
         notes: "QR code reprinted.",
         previous_value: item,
         new_value: { ...item, qr_code_value: qrCodeValue },
@@ -421,9 +472,10 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "list-notifications") {
+if (action === "list-notifications") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const [notificationsRes, itemsRes] = await Promise.all([
-        supabase.from("notifications").select("*").eq("user_id", authUser.user_id).order("created_at", { ascending: false }),
+        supabase.from("notifications").select("*").eq("user_id", currentProfile.user_id).order("created_at", { ascending: false }),
         supabase.from("inventory_items").select("item_id, item_name"),
       ]);
       if (notificationsRes.error) throw notificationsRes.error;
@@ -436,24 +488,26 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "unread-notification-count") {
+if (action === "unread-notification-count") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { count, error } = await supabase
         .from("notifications")
         .select("notification_id", { count: "exact", head: true })
-        .eq("user_id", authUser.user_id)
+        .eq("user_id", currentProfile.user_id)
         .eq("is_read", false);
       if (error) throw error;
       json(res, 200, { count: count || 0 });
       return;
     }
 
-    if (action === "mark-notification-read") {
+if (action === "mark-notification-read") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { id } = payload || {};
       const { data, error } = await supabase
         .from("notifications")
         .update({ is_read: true })
         .eq("notification_id", Number(id))
-        .eq("user_id", authUser.user_id)
+        .eq("user_id", currentProfile.user_id)
         .select("*")
         .single();
       if (error || !data) {
@@ -464,8 +518,9 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "mark-all-notifications-read") {
-      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", authUser.user_id);
+if (action === "mark-all-notifications-read") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
+      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", currentProfile.user_id);
       if (error) throw error;
       json(res, 200, { success: true });
       return;
@@ -530,11 +585,12 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "create-announcement") {
+if (action === "create-announcement") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { title, body, is_pinned } = payload || {};
       const { data, error } = await supabase
         .from("announcements")
-        .insert({ title, body, is_pinned: !!is_pinned, posted_by: authUser.user_id })
+        .insert({ title, body, is_pinned: !!is_pinned, posted_by: currentProfile.user_id })
         .select("*")
         .single();
       if (error || !data) {
@@ -569,7 +625,8 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === "update-rejection-ticket") {
+if (action === "update-rejection-ticket") {
+      const currentProfile = await ensureCurrentProfile(supabase, authUser);
       const { id, reason, status, decision } = payload || {};
       const { data: ticket, error: ticketError } = await supabase.from("rejection_tickets").select("*").eq("ticket_id", Number(id)).maybeSingle();
       if (ticketError) throw ticketError;
@@ -599,8 +656,8 @@ export default async function handler(req, res) {
         updatedTicket = data;
       }
 
-      if (decision === "approve") {
-        await supabase.from("inventory_items").update({ status: "approved", approved_by: authUser.user_id, rejected_reason: null, updated_at: new Date().toISOString() }).eq("item_id", item.item_id);
+if (decision === "approve") {
+        await supabase.from("inventory_items").update({ status: "approved", approved_by: currentProfile.user_id, rejected_reason: null, updated_at: new Date().toISOString() }).eq("item_id", item.item_id);
         await supabase.from("rejection_tickets").update({ status: "resolved", resolved_at: new Date().toISOString() }).eq("ticket_id", Number(id));
         json(res, 200, { ...updatedTicket, status: "resolved" });
         return;
@@ -617,7 +674,7 @@ export default async function handler(req, res) {
 
     if (action === "delete-rejection-ticket") {
       const { id } = payload || {};
-      const { error } = await supabase.from("rejection_tickets").update({ deleted_at: new Date().toISOString() }).eq("ticket_id", Number(id));
+      const { error } = await supabase.from("rejection_tickets").delete().eq("ticket_id", Number(id));
       if (error) throw error;
       json(res, 200, { success: true });
       return;
@@ -722,7 +779,6 @@ export default async function handler(req, res) {
         supabase
           .from("rejection_tickets")
           .select("*")
-          .is("deleted_at", null)
           .order("created_at", { ascending: false }),
         supabase.from("inventory_items").select("item_id, item_name, category, submitted_by"),
         supabase.from("users").select("user_id, full_name, email, role, is_active, created_at"),
@@ -753,8 +809,9 @@ export default async function handler(req, res) {
         };
       });
 
-      if (authUser.email.toLowerCase() !== "soccom@parish.org" && authUser.role !== "admin" && authUser.role !== "approver") {
-        const currentProfile = await ensureCurrentProfile(supabase, authUser);
+const currentProfile = await ensureCurrentProfile(supabase, authUser);
+      const isAdminOrApprover = currentProfile.email.toLowerCase() === "soccom@parish.org" || currentProfile.role === "admin" || currentProfile.role === "approver";
+      if (!isAdminOrApprover) {
         rows = rows.filter((row) => String(row.submitted_by) === String(currentProfile.user_id));
       }
 

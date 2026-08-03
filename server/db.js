@@ -8,7 +8,7 @@ import { newDb } from "pg-mem";
 dotenv.config();
 
 const connectionString =
-  process.env.SUPABASE_DATABASE_URL ||
+  process.env. SUPABASE_DATABASE_URL ||
   process.env.DATABASE_URL ||
   "postgres://postgres:postgres@localhost:5432/parish_inventory";
 
@@ -22,7 +22,7 @@ async function buildFallbackPool() {
   const schemaPath = path.join(__dirname, "schema.sql");
   const schemaSql = fs.readFileSync(schemaPath, "utf8");
   const db = newDb({ autoCreateForeignKeyIndices: true });
-  db.public.none(schemaSql);
+  await db.public.none(schemaSql);
   const adapter = db.adapters.createPg();
   usingFallback = true;
   return new adapter.Pool();

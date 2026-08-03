@@ -119,9 +119,9 @@ export function ApprovalQueue({ items, loading = false, onDecision }: ApprovalQu
         </div>
 
         {/* Detail panel */}
-        <div className="flex flex-col bg-white lg:overflow-y-auto">
+        <div className="flex min-h-0 flex-col bg-white lg:overflow-y-auto">
           {selected ? (
-            <div className="flex min-h-full flex-col p-5">
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-5">
               <div className="overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--muted)]">
                 {selected.photoUrl || selected.photoDataUrl ? (
                   <img
@@ -145,6 +145,11 @@ export function ApprovalQueue({ items, loading = false, onDecision }: ApprovalQu
               </h2>
 
               <dl className="mt-4 space-y-2.5 text-[13px]">
+                 <img
+                    src={selected.photoUrl || selected.photoDataUrl}
+                    alt={selected.name}
+                    className="aspect-video w-full object-cover"
+                  />
                 <Row label="Code" value={selected.code} mono />
                 <Row label="Category" value={selected.category} />
                 <Row label="Location" value={selected.location} />

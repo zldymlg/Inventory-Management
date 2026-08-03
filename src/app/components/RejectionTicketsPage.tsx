@@ -41,6 +41,7 @@ export function RejectionTicketsPage({ token, role, userName, items, users }: Re
   const [removeTicket, setRemoveTicket] = useState<RejectionTicketRow | null>(null);
 
   const isAdminOrApprover = role === "admin" || role === "approver";
+  const isContributor = role === "user";
   const filteredUsers = useMemo(() => users.filter((u) => u.role !== "admin" || role === "admin"), [role, users]);
 
   useEffect(() => {
@@ -54,8 +55,11 @@ export function RejectionTicketsPage({ token, role, userName, items, users }: Re
           saveCachedJSON(STORAGE_KEYS.tickets, rows);
         }
       })
-      .catch(() => {
-        if (!cancelled) toast.error("Could not load rejection tickets.");
+      .catch((error) => {
+        if (!cancelled) {
+          console.error("Failed to load rejection tickets", error);
+          toast.error(error instanceof Error ? error.message : "Could not load rejection tickets.");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -68,13 +72,13 @@ export function RejectionTicketsPage({ token, role, userName, items, users }: Re
   const openEdit = (ticket: RejectionTicketRow) => {
     setEditing(ticket);
     setEditReason(ticket.reason);
-    setEditStatus(role === "contributor" ? "resubmitted" : ticket.status);
+    setEditStatus(isContributor ? "resubmitted" : ticket.status);
   };
 
   const saveEdit = async (decision?: string) => {
     if (!editing) return;
     try {
-      const nextStatus = role === "contributor" && !decision ? "resubmitted" : editStatus;
+      const nextStatus = isContributor && !decision ? "resubmitted" : editStatus;
       await updateRejectionTicket(token, String(editing.ticket_id), {
         reason: editReason,
         status: nextStatus,
@@ -191,7 +195,7 @@ export function RejectionTicketsPage({ token, role, userName, items, users }: Re
                       </Button>
                       <Button variant="outline" onClick={() => openEdit(ticket)} className="h-8 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)]">
                         <Edit3 size={16} strokeWidth={1.75} className="mr-2" />
-                        {role === "contributor" ? "Edit & Resubmit" : "Edit"}
+                        {isContributor ? "Edit & Resubmit" : "Edit"}
                       </Button>
                       {isAdminOrApprover && (
                         <Button variant="outline" onClick={() => setRemoveTicket(ticket)} className="h-8 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)]">
@@ -212,7 +216,7 @@ export function RejectionTicketsPage({ token, role, userName, items, users }: Re
         <DialogContent className="max-w-[520px] rounded-[6px]">
           <DialogHeader>
             <DialogTitle className="text-[16px] font-semibold">
-              {role === "contributor" ? "Edit & Resubmit Ticket" : "Edit Rejection Ticket"}
+              {isContributor ? "Edit & Resubmit Ticket" : "Edit Rejection Ticket"}
             </DialogTitle>
           </DialogHeader>
           {editing && (
@@ -238,7 +242,7 @@ export function RejectionTicketsPage({ token, role, userName, items, users }: Re
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(null)} className="h-10 rounded-[6px] border-[var(--border-strong)] bg-white text-[#111111] hover:bg-[var(--accent)]">Cancel</Button>
-            {role === "contributor" ? (
+            {isContributor ? (
               <Button onClick={() => void saveEdit()} className="h-10 rounded-[6px] bg-black text-white hover:bg-[#222222]">Resubmit</Button>
             ) : (
               <>

@@ -3,13 +3,22 @@ import crypto from "crypto";
 
 export const sessions = new Map();
 
+function normalizeRole(role) {
+  return role === "contributor" ? "user" : role;
+}
+
 export function hashPassword(password) {
   return crypto.createHash("sha256").update(password).digest("hex");
 }
 
 export async function createSession(user) {
   const token = crypto.randomUUID();
-  sessions.set(token, { user_id: user.user_id, role: user.role, full_name: user.full_name, email: user.email });
+  sessions.set(token, {
+    user_id: user.user_id,
+    role: normalizeRole(user.role),
+    full_name: user.full_name,
+    email: user.email,
+  });
   return token;
 }
 

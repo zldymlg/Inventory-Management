@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { normalizeRoleForBackend, normalizeRoleForUi } from "../components/data";
 import type { InventoryItem, Role } from "../components/data";
 import { getSupabaseClient, hasSupabaseConfig } from "./supabaseClient";
 import { hashPassword } from "./password";
@@ -17,6 +18,7 @@ const SESSION_KEY = "parish-session";
 
 const API_BASE = ((import.meta.env.PROD ? "" : import.meta.env.VITE_API_BASE_URL) || "http://localhost:4000").replace(/\/$/, "");
 const USE_ADMIN_PROXY = import.meta.env.PROD;
+const USE_DIRECT_REJECTION_TICKETS_API = import.meta.env.PROD;
 const PUBLIC_SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL || "https://www.hjmpinventory.me").replace(/\/$/, "");
 
 function buildPublicScanUrl(code: string) {
@@ -29,7 +31,7 @@ type SupabaseUserRow = {
   full_name: string;
   email: string;
   password_hash: string;
-  role: Role;
+  role: Role | "contributor";
   is_active: boolean;
   created_at: string;
 };
@@ -133,7 +135,10 @@ async function getUsers(client = requireClient()) {
     .from("users")
     .select("user_id, full_name, email, password_hash, role, is_active, created_at");
   if (error) throw error;
-  return (data || []) as SupabaseUserRow[];
+  return ((data || []) as SupabaseUserRow[]).map((row) => ({
+    ...row,
+    role: normalizeRoleForUi(row.role) as Role,
+  }));
 }
 
 async function resolveCurrentUser(client = requireClient()) {
@@ -283,7 +288,7 @@ export async function createParishUserLive(payload: {
     full_name: payload.full_name,
     email: payload.email,
     password_hash,
-    role: payload.role,
+    role: normalizeRoleForBackend(payload.role),
     is_active: true,
   };
 
@@ -313,6 +318,37 @@ export async function createParishUserLive(payload: {
   if (!data) {
     throw new Error("Failed to create user.");
   }
+
+  return data as BackendUserRow;
+}
+
+export async function updateParishUserLive(id: string, payload: { role?: Role; is_active?: boolean }) {
+  if (USE_ADMIN_PROXY) {
+    return callSupabaseAdminProxy<BackendUserRow>("update-user", { user_id: Number(id), ...payload, role: payload.role ? normalizeRoleForBackend(payload.role) : undefined });
+  }
+  const client = requireClient();
+  const updates: Record<string, unknown> = {};
+
+  if (payload.role) {
+    updates.role = normalizeRoleForBackend(payload.role);
+  }
+  if (payload.is_active !== undefined) {
+    updates.is_active = payload.is_active;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    throw new Error("No changes provided.");
+  }
+
+  const { data, error } = await client
+    .from("users")
+    .update(updates)
+    .eq("user_id", Number(id))
+    .select("user_id, full_name, email, role, is_active, created_at")
+    .single();
+
+  if (error) throw error;
+  if (!data) throw new Error("Failed to update user.");
 
   return data as BackendUserRow;
 }
@@ -612,14 +648,104 @@ function applyTicketFilters(rows: RejectionTicketRow[], params: { status?: strin
   return next;
 }
 
+function buildQuery(params: Record<string, string | undefined>) {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === "") return;
+    search.set(key, value);
+  });
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+async function fetchRejectionTicketsViaApi(params: { status?: string; contributor?: string; category?: string; startDate?: string; endDate?: string; search?: string } = {}) {
+  const session = readSession();
+  const response = await fetch(`/api/rejection-tickets${buildQuery({
+    status: params.status,
+    contributor: params.contributor,
+    category: params.category,
+    startDate: params.startDate,
+    endDate: params.endDate,
+    search: params.search,
+  })}`, {
+    headers: {
+      ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    const message = body?.error || `Failed to load rejection tickets (${response.status})`;
+    console.error("rejection-tickets API error", {
+      url: response.url,
+      status: response.status,
+      body,
+      message,
+    });
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<RejectionTicketRow[]>;
+}
+
+async function updateRejectionTicketViaApi(id: string, payload: { reason?: string; status?: string; decision?: string }) {
+  const session = readSession();
+  const response = await fetch(`/api/rejection-tickets/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    const message = body?.error || `Failed to update rejection ticket (${response.status})`;
+    console.error("rejection-tickets update error", {
+      url: response.url,
+      status: response.status,
+      body,
+      message,
+    });
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<RejectionTicketRow>;
+}
+
+async function deleteRejectionTicketViaApi(id: string) {
+  const session = readSession();
+  const response = await fetch(`/api/rejection-tickets/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: {
+      ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    const message = body?.error || `Failed to delete rejection ticket (${response.status})`;
+    console.error("rejection-tickets delete error", {
+      url: response.url,
+      status: response.status,
+      body,
+      message,
+    });
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<{ success: boolean }>;
+}
+
 export async function fetchRejectionTicketsLive(params: { status?: string; contributor?: string; category?: string; startDate?: string; endDate?: string; search?: string } = {}) {
-  if (USE_ADMIN_PROXY) {
-    return callSupabaseAdminProxy<RejectionTicketRow[]>("list-rejection-tickets", params);
+  if (USE_DIRECT_REJECTION_TICKETS_API) {
+    return fetchRejectionTicketsViaApi(params);
   }
   const client = requireClient();
   const session = readSession();
   const [ticketsRes, itemsRes, usersRes] = await Promise.all([
-    client.from("rejection_tickets").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
+    client.from("rejection_tickets").select("*").order("created_at", { ascending: false }),
     client.from("inventory_items").select("item_id, item_name, category, submitted_by"),
     getUsers(client),
   ]);
@@ -651,8 +777,8 @@ export async function fetchRejectionTicketsLive(params: { status?: string; contr
 }
 
 export async function updateRejectionTicketLive(id: string, payload: { reason?: string; status?: string; decision?: string }) {
-  if (USE_ADMIN_PROXY) {
-    return callSupabaseAdminProxy<RejectionTicketRow>("update-rejection-ticket", { id, ...payload });
+  if (USE_DIRECT_REJECTION_TICKETS_API) {
+    return updateRejectionTicketViaApi(id, payload);
   }
   const client = requireClient();
   const currentUser = await resolveCurrentUser(client);
@@ -661,8 +787,14 @@ export async function updateRejectionTicketLive(id: string, payload: { reason?: 
   if (!ticketRes.data) throw new Error("Ticket not found.");
   const item = await fetchItemRow(client, String(ticketRes.data.item_id));
   if (!item) throw new Error("Item not found.");
-  if (currentUser?.role === "contributor" && item.submitted_by !== currentUser.user_id) {
-    throw new Error("Cannot edit this ticket.");
+  const currentRole = currentUser?.role;
+  if (currentRole && normalizeRoleForUi(currentRole) === "user") {
+    if (!currentUser || item.submitted_by !== currentUser.user_id) {
+      throw new Error("Cannot edit this ticket.");
+    }
+    if (payload.decision === "approve") {
+      throw new Error("You cannot approve your own ticket.");
+    }
   }
   let updatedTicket: SupabaseRejectionTicketRow = ticketRes.data as SupabaseRejectionTicketRow;
   if (payload.reason || payload.status) {
@@ -711,8 +843,9 @@ export async function updateRejectionTicketLive(id: string, payload: { reason?: 
 }
 
 export async function deleteRejectionTicketLive(id: string) {
-  if (USE_ADMIN_PROXY) {
-    return callSupabaseAdminProxy("delete-rejection-ticket", { id });
+  if (USE_DIRECT_REJECTION_TICKETS_API) {
+    await deleteRejectionTicketViaApi(id);
+    return;
   }
   const client = requireClient();
   const currentUser = await resolveCurrentUser(client);

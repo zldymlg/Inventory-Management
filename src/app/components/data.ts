@@ -42,6 +42,14 @@ export const ROLE_LABELS: Record<Role, string> = {
   user: "Contributor",
 };
 
+export function normalizeRoleForBackend(role: Role | string) {
+  return role === "user" ? "contributor" : role;
+}
+
+export function normalizeRoleForUi(role: string | Role) {
+  return role === "contributor" ? "user" : (role as Role);
+}
+
 export const CATEGORIES = [
   "Liturgical",
   "Furniture",

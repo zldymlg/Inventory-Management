@@ -6,6 +6,12 @@ function sanitizeFileName(value: string) {
   return value.trim().replace(/[^a-z0-9-_]+/gi, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "item";
 }
 
+function getFilenameFromContentDisposition(headerValue: string | null) {
+  if (!headerValue) return null;
+  const match = /filename="?([^";]+)"?/i.exec(headerValue);
+  return match?.[1] || null;
+}
+
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -20,20 +26,22 @@ async function fetchItemSheetBlob(item: InventoryItem) {
   if (!response.ok) {
     throw new Error(`Failed to fetch PDF for ${item.code}.`);
   }
-  return response.blob();
+  const blob = await response.blob();
+  const fileName = getFilenameFromContentDisposition(response.headers.get("content-disposition"));
+  return { blob, fileName };
 }
 
 export async function downloadItemSheetPdf(item: InventoryItem) {
-  const blob = await fetchItemSheetBlob(item);
-  downloadBlob(blob, `${sanitizeFileName(item.code)}-item-sheet.pdf`);
+  const { blob, fileName } = await fetchItemSheetBlob(item);
+  downloadBlob(blob, fileName || `${sanitizeFileName(item.code)}.pdf`);
 }
 
 export async function downloadItemSheetZip(items: InventoryItem[]) {
   const zip = new JSZip();
   await Promise.all(
     items.map(async (item) => {
-      const blob = await fetchItemSheetBlob(item);
-      zip.file(`${sanitizeFileName(item.code)}-item-sheet.pdf`, blob);
+      const { blob, fileName } = await fetchItemSheetBlob(item);
+      zip.file(fileName || `${sanitizeFileName(item.code)}.pdf`, blob);
     }),
   );
   const zipBlob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });

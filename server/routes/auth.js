@@ -16,7 +16,15 @@ router.post("/login", async (req, res, next) => {
       return res.status(401).json({ error: "Invalid credentials." });
     }
     const token = await createSession(user);
-    res.json({ token, user: { user_id: user.user_id, full_name: user.full_name, email: user.email, role: user.role } });
+    res.json({
+      token,
+      user: {
+        user_id: user.user_id,
+        full_name: user.full_name,
+        email: user.email,
+        role: user.role === "contributor" ? "user" : user.role,
+      },
+    });
   } catch (error) {
     next(error);
   }

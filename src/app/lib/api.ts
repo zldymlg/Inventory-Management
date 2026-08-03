@@ -1,3 +1,4 @@
+import { normalizeRoleForBackend, normalizeRoleForUi } from "../components/data";
 import type { InventoryItem, ParishUser, Role, UserStatus } from "../components/data";
 import { hasSupabaseConfig } from "./supabaseClient";
 import {
@@ -20,6 +21,7 @@ import {
   rejectInventoryItemLive,
   reprintInventoryQrLive,
   updateAnnouncementLive,
+  updateParishUserLive,
   updateRejectionTicketLive,
   uploadItemImageLive,
 } from "./liveApi";
@@ -203,7 +205,7 @@ export function mapUserRow(row: BackendUserRow): ParishUser {
     id: String(row.user_id),
     name: row.full_name,
     email: row.email,
-    role: row.role,
+    role: normalizeRoleForUi(row.role),
     status,
   };
 }
@@ -219,16 +221,43 @@ export async function createParishUser(
     confirm_password: string;
   },
 ) {
+  const normalizedPayload = {
+    ...payload,
+    role: normalizeRoleForBackend(payload.role),
+  };
+
   if (USE_REMOTE_SUPABASE) {
-    return createParishUserLive(payload);
+    return createParishUserLive(normalizedPayload);
   }
   const response = await authFetch("/api/users", token, {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(normalizedPayload),
   });
   if (!response.ok) {
     const data = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new Error(data?.error || "Failed to create account.");
+  }
+  return response.json() as Promise<BackendUserRow>;
+}
+
+export async function updateParishUser(
+  token: string,
+  id: string,
+  payload: { role?: Role; is_active?: boolean },
+) {
+  if (USE_REMOTE_SUPABASE) {
+    return updateParishUserLive(id, payload);
+  }
+  const response = await authFetch(`/api/users/${id}`, token, {
+    method: "PUT",
+    body: JSON.stringify({
+      ...payload,
+      role: payload.role ? normalizeRoleForBackend(payload.role) : undefined,
+    }),
+  });
+  if (!response.ok) {
+    const payloadBody = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(payloadBody?.error || "Failed to update account.");
   }
   return response.json() as Promise<BackendUserRow>;
 }
@@ -454,7 +483,8 @@ export async function fetchRejectionTickets(
     token,
   );
   if (!response.ok) {
-    throw new Error("Failed to load rejection tickets.");
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error || `Failed to load rejection tickets (${response.status})`);
   }
   return response.json() as Promise<RejectionTicketRow[]>;
 }

@@ -8,7 +8,7 @@ const router = express.Router();
 router.get("/", authMiddleware, async (req, res, next) => {
   try {
     const { user_id, status, contributor, category, start_date, end_date, search } = req.query;
-    const conditions = ["rt.deleted_at IS NULL"];
+    const conditions = ["1=1"];
     const params = [];
     const add = (sql, value) => {
       params.push(value);
@@ -46,7 +46,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
        LEFT JOIN inventory_items ii ON rt.item_id = ii.item_id
        LEFT JOIN users sb ON ii.submitted_by = sb.user_id
        LEFT JOIN users u ON rt.rejected_by = u.user_id
-       WHERE rt.deleted_at IS NULL AND ii.submitted_by = $1
+       WHERE ii.submitted_by = $1
        ORDER BY rt.created_at DESC`,
       [userId],
     );
@@ -63,8 +63,13 @@ router.put("/:id", authMiddleware, async (req, res, next) => {
     const ticketRes = await query("SELECT rt.*, ii.submitted_by FROM rejection_tickets rt LEFT JOIN inventory_items ii ON rt.item_id = ii.item_id WHERE rt.ticket_id = $1", [id]);
     if (!ticketRes.rows.length) return res.status(404).json({ error: "Ticket not found." });
     const ticket = ticketRes.rows[0];
-    if (req.user.role === "contributor" && ticket.submitted_by !== req.user.user_id) {
-      return res.status(403).json({ error: "Cannot edit this ticket." });
+    if (req.user.role === "contributor") {
+      if (ticket.submitted_by !== req.user.user_id) {
+        return res.status(403).json({ error: "Cannot edit this ticket." });
+      }
+      if (decision === "approve") {
+        return res.status(403).json({ error: "You cannot approve your own ticket." });
+      }
     }
     if (!reason && !status && !decision) return res.status(400).json({ error: "Reason, status, or decision required." });
     const updates = [];
@@ -135,12 +140,12 @@ router.delete("/:id", authMiddleware, requireRole(["approver", "admin"]), async 
   try {
     const { id } = req.params;
     const ticketRes = await query(
-      "SELECT rt.*, ii.item_name FROM rejection_tickets rt LEFT JOIN inventory_items ii ON rt.item_id = ii.item_id WHERE rt.ticket_id = $1 AND rt.deleted_at IS NULL",
+      "SELECT rt.*, ii.item_name FROM rejection_tickets rt LEFT JOIN inventory_items ii ON rt.item_id = ii.item_id WHERE rt.ticket_id = $1",
       [id],
     );
     if (!ticketRes.rows.length) return res.status(404).json({ error: "Ticket not found." });
     const ticket = ticketRes.rows[0];
-    await query("UPDATE rejection_tickets SET deleted_at = now() WHERE ticket_id = $1", [id]);
+    await query("DELETE FROM rejection_tickets WHERE ticket_id = $1", [id]);
     await recordLedgerEntry({
       item_id: ticket.item_id,
       action_type: "ticket_removed",

@@ -19,8 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import { ROLE_LABELS, type ParishUser, type Role, type UserStatus } from "./data";
-import { createParishUser, mapUserRow } from "../lib/api";
+import { ROLE_LABELS, normalizeRoleForUi, type ParishUser, type Role, type UserStatus } from "./data";
+import { createParishUser, mapUserRow, updateParishUser } from "../lib/api";
 
 const STATUS_LABEL: Record<UserStatus, string> = {
   active: "Active",
@@ -64,8 +64,21 @@ export function UsersRoles({ users: initialUsers, loading = false, token, onUser
     return <UsersRolesSkeleton />;
   }
 
-  const changeRole = (id: string, role: Role) =>
+  const changeRole = async (id: string, role: Role) => {
+    const previousUser = users.find((u) => u.id === id);
     setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u)));
+
+    try {
+      const updated = await updateParishUser(token, id, { role });
+      setUsers((prev) => prev.map((u) => (u.id === id ? mapUserRow(updated) : u)));
+      toast.success("Role updated.");
+    } catch (error) {
+      if (previousUser) {
+        setUsers((prev) => prev.map((u) => (u.id === id ? previousUser : u)));
+      }
+      toast.error(error instanceof Error ? error.message : "Could not update the role.");
+    }
+  };
 
   const changeStatus = (id: string, status: UserStatus) =>
     setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status } : u)));
@@ -156,7 +169,7 @@ export function UsersRoles({ users: initialUsers, loading = false, token, onUser
               <span className="truncate text-[13px] text-[var(--muted-foreground)]">
                 {u.email}
               </span>
-              <Select value={u.role} onValueChange={(v) => changeRole(u.id, v as Role)}>
+              <Select value={normalizeRoleForUi(u.role)} onValueChange={(v) => { void changeRole(u.id, v as Role); }}>
                 <SelectTrigger className="h-9 w-[150px] rounded-[6px] border-[var(--border)] focus:ring-0 focus-visible:border-black">
                   <SelectValue />
                 </SelectTrigger>
